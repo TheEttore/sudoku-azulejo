@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Sudoku Azulejo</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<style>
+:root{
+ --bg:#eef3f8;
+ --card:#fff;
+ --ink:#14284b;
+ --blue:#2457d6;
+ --sun:#ffb627;
+ --soft:#dbe6fb;
+ --bad:#e5484d
+}
+.dark{
+ --bg:#0c1530;
+ --card:#172345;
+ --ink:#eaf0ff;
+ --blue:#7da2ff;
+ --soft:#263967
+}
+*{
+ box-sizing:border-box;
+ margin:0;
+ -webkit-tap-highlight-color:transparent;
+ user-select:none
+}
+html,body{
+ height:100%;
+ overflow:hidden
+}
+body{
+ background:var(--bg);
+ color:var(--ink);
+ font:600 16px ui-rounded,"Trebuchet MS",system-ui,sans-serif;
+ transition:background .4s
+}
+#app{
+ height:100%;
+ max-width:480px;
+ margin:auto;
+ display:flex;
+ flex-direction:column;
+ justify-content:safe center;
+ gap:12px;
+ overflow:auto;
+ padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))
+}
+#app>*{animation:in .4s both}
+@keyframes in{from{opacity:0;transform:translateY(18px)}}
+h1{font-size:46px;line-height:1;text-align:center}
+h2{text-align:center}
+
+button{
+ font:inherit;
+ color:var(--ink);
+ background:var(--card);
+ border:0;
+ border-radius:14px;
+ padding:15px;
+ box-shadow:0 4px 0 var(--soft);
+ cursor:pointer
+}
+button:active{
+ transform:translateY(3px);
+ box-shadow:0 1px 0 var(--soft)
+}
+button.main,button.on{
+ background:var(--blue);
+ color:var(--bg)
+}
+button:disabled{opacity:.4}
+
+.logo{
+ display:grid;
+ grid-template-columns:repeat(3,48px);
+ gap:5px;
+ justify-content:center
+}
+.logo i{
+ height:48px;
+ border-radius:10px;
+ background:var(--blue);
+ color:var(--bg);
+ display:grid;
+ place-items:center;
+ font:800 24px system-ui;
+ animation:flip 4s infinite
+}
+.logo i:nth-child(even){
+ background:var(--sun);
+ color:#14284b
+}
+@keyframes flip{
+ 0%,85%,100%{transform:none}
+ 92%{transform:rotateY(180deg)}
+}
+
+.levels{
+ display:grid;
+ grid-template-columns:repeat(5,1fr);
+ gap:10px
+}
+.row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px
+}
+.row>button{
+ flex:1;
+ padding:12px 4px
+}
+
+/* TABLERO FIJO */
+#board{
+ display:grid;
+ grid-template-columns:repeat(9,minmax(0,1fr));
+ grid-template-rows:repeat(9,minmax(0,1fr));
+ aspect-ratio:1/1;
+ width:min(100%,56vh);
+ height:auto;
+ margin:auto;
+ background:var(--ink);
+ border:3px solid var(--ink);
+ border-radius:8px;
+ gap:1px;
+ flex:none;
+ min-width:0;
+ min-height:0
+}
+.c{
+ position:relative;
+ background:var(--card);
+ display:grid;
+ place-items:center;
+ font-size:clamp(18px,6vw,28px);
+ color:var(--blue);
+ min-width:0;
+ min-height:0;
+ overflow:hidden
+}
+.c.g{color:var(--ink)}
+.c.r{border-right:2px solid var(--ink)}
+.c.b{border-bottom:2px solid var(--ink)}
+.c.rel{background:var(--soft)}
+.c.same{
+ background:var(--sun);
+ color:#14284b
+}
+.c.sel{box-shadow:inset 0 0 0 3px var(--blue)}
+.c.bad{
+ color:var(--bad);
+ animation:shake .4s
+}
+.c.pop{animation:pop .35s}
+.c.wave{animation:wave .6s both}
+.c.tut{animation:pulse 1s infinite}
+
+@keyframes pop{50%{transform:scale(1.12)}}
+@keyframes shake{
+ 25%{transform:translateX(-2px)}
+ 75%{transform:translateX(2px)}
+}
+@keyframes wave{
+ 50%{background:var(--sun);color:#14284b}
+}
+@keyframes pulse{50%{background:var(--sun)}}
+
+.n{
+ position:absolute;
+ inset:1px;
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ font-size:9px;
+ text-align:center;
+ align-items:center
+}
+.pad{
+ display:grid;
+ grid-template-columns:repeat(9,1fr);
+ gap:4px
+}
+.pad button{
+ padding:13px 0;
+ font-size:24px
+}
+.msg{
+ background:var(--card);
+ border-radius:14px;
+ padding:12px;
+ text-align:center;
+ border-left:6px solid var(--sun)
+}
+
+/* INFORMACIÓN DE PARTIDA */
+.stats{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:4px;
+ padding:3px 1px;
+ font-size:12px;
+ white-space:nowrap
+}
+.stat{
+ background:var(--card);
+ border-radius:10px;
+ padding:7px 5px;
+ text-align:center;
+ flex:1;
+ min-width:0
+}
+.stat strong{display:block;font-size:15px}
+.stat.hints strong{color:var(--blue)}
+.stat.errors strong{color:var(--bad)}
+.stat.coins strong{color:#d69b00}
+
+.over{
+ position:fixed;
+ inset:0;
+ background:#0009;
+ display:grid;
+ place-items:center;
+ z-index:2;
+ padding:15px
+}
+.box{
+ background:var(--bg);
+ width:min(88%,340px);
+ padding:22px;
+ border-radius:22px;
+ display:flex;
+ flex-direction:column;
+ gap:14px;
+ animation:zoom .35s cubic-bezier(.3,1.6,.6,1)
+}
+.box p{
+ text-align:center;
+ line-height:1.5
+}
+@keyframes zoom{
+ from{transform:scale(.6);opacity:0}
+}
+.conf{
+ position:fixed;
+ top:-12px;
+ width:10px;
+ height:14px;
+ z-index:3;
+ pointer-events:none;
+ animation:fall 2.5s ease-in forwards
+}
+@keyframes fall{
+ to{transform:translateY(105vh) rotate(720deg)}
+}
+@media(prefers-reduced-motion:reduce){
+ *{animation:none!important}
+ .conf{display:none}
+}
+</style>
+</head>
+
+<body>
+<div id="app"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const app=$('#app');
+const N=30;
+
+const DIF={
+ Fácil:44,
+ Medio:36,
+ Difícil:30,
+ Experto:25
+};
+
+/* CONFIGURACIÓN DE LA ECONOMÍA */
+
+const HINT_COST=5;
+
+const FREE_RULES={
+ Fácil:{hints:5,errors:5,reward:8},
+ Medio:{hints:4,errors:4,reward:12},
+ Difícil:{hints:3,errors:3,reward:18},
+ Experto:{hints:2,errors:2,reward:25}
+};
+
+const LEVEL_HINTS=3;
+const LEVEL_ERRORS=3;
+
+/* NÚMEROS INICIALES DE LOS NIVELES 2 A 30 */
+
+const LEVEL_CLUES=[
+ 46,45,44,44,43,
+ 42,42,41,40,39,
+ 38,37,37,36,36,
+ 35,34,34,33,32,
+ 31,30,30,29,28,
+ 27,26,26,25
+];
+
+/* RECOMPENSAS DE LOS NIVELES */
+
+function levelReward(level){
+ if(level<=5)return 10;
+ if(level<=10)return 12;
+ if(level<=15)return 15;
+ if(level<=20)return 18;
+ if(level<=25)return 22;
+ return 30;
+}
+
+/* REGLAS SEGÚN MODALIDAD */
+
+function gameRules(mode,level,diff){
+ if(mode==='free'){
+  return FREE_RULES[diff]||FREE_RULES.Fácil;
+ }
+
+ return{
+  hints:LEVEL_HINTS,
+  errors:LEVEL_ERRORS,
+  reward:levelReward(level)
+ };
+}
+
+/* ALMACENAMIENTO */
+
+const load=(k,d)=>{
+ try{
+  return JSON.parse(localStorage.getItem(k))??d;
+ }catch{
+  return d;
+ }
+};
+
+const save=(k,v)=>{
+ try{
+  localStorage.setItem(k,JSON.stringify(v));
+ }catch{}
+};
+
+let cfg=load('cfg',{
+ dark:false,
+ check:true,
+ vib:true
+});
+
+let done=load('done',0);
+let coins=load('coins',0);
+let G=load('game',null);
+
+let sel=-1;
+let notes=false;
+let playing=false;
+let hist=[];
+
+/* COMPATIBILIDAD CON PARTIDAS ANTERIORES */
+
+if(G){
+ const rules=gameRules(G.mode,G.level,G.diff);
+
+ if(typeof G.hints!=='number')
+  G.hints=rules.hints;
+
+ if(typeof G.hintsBought!=='number')
+  G.hintsBought=0;
+
+ if(typeof G.maxErrors!=='number')
+  G.maxErrors=rules.errors;
+
+ if(typeof G.reward!=='number')
+  G.reward=rules.reward;
+
+ if(typeof G.err!=='number')
+  G.err=0;
+
+ if(typeof G.time!=='number')
+  G.time=0;
+
+ if(!Array.isArray(G.notes))
+  G.notes=G.cur.map(()=>[]);
+}
+
+/* FUNCIONES GENERALES */
+
+const theme=()=>{
+ document.body.classList.toggle('dark',cfg.dark);
+};
+
+const buzz=t=>{
+ if(cfg.vib&&navigator.vibrate)
+  navigator.vibrate(t);
+};
+
+function rng(a){
+ return()=>{
+  a=a+0x6D2B79F5|0;
+
+  let t=Math.imul(a^a>>>15,1|a);
+  t^=t+Math.imul(t^t>>>7,61|t);
+
+  return((t^t>>>14)>>>0)/4294967296;
+ };
+}
+
+const peers=[...Array(81).keys()].map(i=>
+ [...Array(81).keys()].filter(j=>
+  j!=i&&(
+   j%9==i%9||
+   (j/9|0)==(i/9|0)||
+   box(j)==box(i)
+  )
+ )
+);
+
+function box(i){
+ return(i/27|0)*3+(i%9/3|0);
+}
+
+/* GENERADOR DE SUDOKUS */
+
+function count(g){
+ let best=-1,opt;
+
+ for(let i=0;i<81;i++)if(!g[i]){
+  const u=new Set(peers[i].map(j=>g[j]));
+  const o=[1,2,3,4,5,6,7,8,9].filter(n=>!u.has(n));
+
+  if(best<0||o.length<opt.length){
+   best=i;
+   opt=o;
+  }
+
+  if(o.length<2)break;
+ }
+
+ if(best<0)return 1;
+
+ let c=0;
+
+ for(const n of opt){
+  g[best]=n;
+  c+=count(g);
+  g[best]=0;
+
+  if(c>1)break;
+ }
+
+ return c;
+}
+
+function make(givens,seed){
+ const r=rng(seed);
+
+ const mix=a=>{
+  for(let i=a.length-1;i>0;i--){
+   const j=r()*(i+1)|0;
+   [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+ };
+
+ const lines=()=>mix([0,1,2]).flatMap(b=>
+  mix([0,1,2]).map(x=>b*3+x)
+ );
+
+ const R=lines();
+ const C=lines();
+ const D=mix([1,2,3,4,5,6,7,8,9]);
+
+ const sol=R.flatMap(y=>
+  C.map(x=>D[(y*3+(y/3|0)+x)%9])
+ );
+
+ const p=[...sol];
+ let left=81;
+
+ for(const i of mix([...Array(81).keys()])){
+  if(left<=givens)break;
+
+  const v=p[i];
+  p[i]=0;
+
+  if(count([...p])>1)p[i]=v;
+  else left--;
+ }
+
+ return{p,sol};
+}
+
+/* TUTORIAL */
+
+const TUT=[1,13,25,29,41,53,57,69,80];
+
+const TIPS=[
+ 'Toca la casilla que brilla y pon el número que falta en su FILA.',
+ 'Cada fila lleva del 1 al 9 sin repetir números. ¿Cuál falta aquí?',
+ 'Ahora mira la COLUMNA: tampoco puede repetir números.',
+ 'Fíjate en el CUADRO de 3×3: también va del 1 al 9.',
+ 'Con «Notas» apuntas candidatos. Pon aquí el correcto.',
+ 'El botón «Pista» te ayuda si te atascas.',
+ 'Toca un número puesto y verás todos los iguales.',
+ 'Ya casi está. Completa esta casilla.',
+ '¡La última!'
+];
+
+/* INICIAR UNA PARTIDA */
+
+function start(mode,level,diff){
+ app.innerHTML='<h2>Colocando azulejos…</h2>';
+
+ setTimeout(()=>{
+  let giv;
+
+  if(mode==='tut'){
+   giv=81;
+  }else if(mode==='level'){
+   giv=LEVEL_CLUES[level-2]??25;
+  }else{
+   giv=DIF[diff]??44;
+  }
+
+  const {p,sol}=make(
+   giv,
+   mode==='level'?level*7919:Date.now()|0
+  );
+
+  if(mode==='tut'){
+   TUT.forEach(i=>p[i]=0);
+  }
+
+  const rules=gameRules(mode,level,diff);
+
+  G={
+   mode,
+   level,
+   diff,
+   sol,
+   giv:p,
+   cur:[...p],
+   notes:p.map(()=>[]),
+   time:0,
+   err:0,
+   hints:rules.hints,
+   hintsBought:0,
+   maxErrors:rules.errors,
+   reward:rules.reward
+  };
+
+  sel=-1;
+  hist=[];
+  notes=false;
+
+  save('game',G);
+  game();
+
+ },50);
+}
+
+/* MENÚ */
+
+function screen(html){
+ playing=false;
+ app.innerHTML=html;
+}
+
+function continueLabel(){
+ if(!G)return 'Continuar';
+
+ if(G.mode==='level'||G.mode==='tut')
+  return `Continuar nivel ${G.level}`;
+
+ if(G.mode==='free')
+  return `Continuar partida ${G.diff}`;
+
+ return 'Continuar';
+}
+
+function home(){
+ screen(`
+  <div class="logo">
+   ${[5,3,7,6,1,9,8,4,2].map((n,i)=>
+    `<i style="animation-delay:${i*.15}s">${n}</i>`
+   ).join('')}
+  </div>
+
+  <h1>Sudoku<br>Azulejo</h1>
+
+  <div style="text-align:center">
+   🪙 ${coins} monedas
+  </div>
+
+  <button class="main"
+   onclick="game()"
+   ${G?'':'disabled'}>
+   ${continueLabel()}
+  </button>
+
+  <button onclick="levels()">Niveles</button>
+  <button onclick="free()">Nueva partida</button>
+  <button onclick="settings()">Ajustes</button>
+ `);
+}
+
+function levels(){
+ screen(`
+  <h2>Niveles</h2>
+
+  <div class="levels">
+   ${[...Array(N)].map((_,i)=>
+    `<button
+     class="${i<done?'on':''}"
+     ${i>done?'disabled':''}
+     onclick="${i?`start('level',${i+1})`:"start('tut',1)"}">
+     ${i?i+1:'🎓'}
+    </button>`
+   ).join('')}
+  </div>
+
+  <button onclick="home()">Volver</button>
+ `);
+}
+
+function free(){
+ screen(`
+  <h2>Elige la dificultad</h2>
+
+  ${Object.keys(DIF).map(d=>
+   `<button onclick="start('free',0,'${d}')">${d}</button>`
+  ).join('')}
+
+  <button class="main" onclick="home()">Volver</button>
+ `);
+}
+
+/* VENTANAS */
+
+function modal(html){
+ close_();
+
+ document.body.insertAdjacentHTML(
+  'beforeend',
+  `<div class="over"><div class="box">${html}</div></div>`
+ );
+}
+
+function close_(){
+ $('.over')?.remove();
+}
+
+/* AJUSTES */
+
+function settings(fromPause){
+ const b=(k,t)=>
+  `<button class="${cfg[k]?'on':''}"
+   onclick="cfg.${k}=!cfg.${k};
+   save('cfg',cfg);
+   theme();
+   settings(${!!fromPause})">
+   ${t}: ${cfg[k]?'sí':'no'}
+  </button>`;
+
+ modal(`
+  <h2>Ajustes</h2>
+
+  ${b('dark','Fondo oscuro')}
+  ${b('check','Marcar errores')}
+  ${b('vib','Vibración')}
+
+  <button class="main"
+   onclick="${fromPause?'pause()':'close_()'}">
+   Listo
+  </button>
+ `);
+}
+
+function pause(){
+ playing=false;
+
+ modal(`
+  <h2>En pausa</h2>
+
+  <button class="main"
+   onclick="close_();playing=true">
+   Seguir jugando
+  </button>
+
+  <button onclick="start(G.mode,G.level,G.diff)">
+   Empezar de nuevo
+  </button>
+
+  <button onclick="settings(true)">Ajustes</button>
+  <button onclick="exit()">Salir al inicio</button>
+ `);
+}
+
+function exit(){
+ close_();
+ save('game',G);
+ home();
+}
+
+/* RELOJ E INFORMACIÓN */
+
+const clock=()=> 
+ `${G.time/60|0}:${String(G.time%60).padStart(2,'0')}`;
+
+function updateStats(){
+ if(!G)return;
+
+ if($('#info'))
+  $('#info').textContent=clock();
+
+ if($('#hintInfo'))
+  $('#hintInfo').textContent=G.hints;
+
+ if($('#lifeInfo'))
+  $('#lifeInfo').textContent=`${G.err}/${G.maxErrors}`;
+
+ if($('#coinInfo'))
+  $('#coinInfo').textContent=coins;
+}
+
+/* PANTALLA DE JUEGO */
+
+function game(){
+ close_();
+ playing=true;
+
+ app.innerHTML=`
+  <div class="row">
+   <button style="flex:0 0 64px"
+    onclick="pause()"
+    aria-label="Pausa">⏸</button>
+
+   <span>
+    ${G.mode==='tut'
+     ?'Tutorial'
+     :G.mode==='level'
+      ?'Nivel '+G.level
+      :G.diff}
+   </span>
+
+   <span id="info"></span>
+  </div>
+
+  <div class="stats">
+   <div class="stat hints">
+    Pistas
+    <strong id="hintInfo">${G.hints}</strong>
+   </div>
+
+   <div class="stat errors">
+    Errores
+    <strong id="lifeInfo">${G.err}/${G.maxErrors}</strong>
+   </div>
+
+   <div class="stat coins">
+    Monedas
+    <strong id="coinInfo">${coins}</strong>
+   </div>
+  </div>
+
+  <div class="msg" id="msg" ${G.mode==='tut'?'':'hidden'}></div>
+
+  <div id="board">
+   ${G.cur.map((_,i)=>
+    `<div class="c${i%3==2&&i%9<8?' r':''}${(i/9|0)%3==2&&i<72?' b':''}"
+     onclick="sel=${i};draw()"></div>`
+   ).join('')}
+  </div>
+
+  <div class="row">
+   <button onclick="undo()">Deshacer</button>
+   <button onclick="put(0)">Borrar</button>
+   <button id="nb" onclick="notes=!notes;draw()">Notas</button>
+   <button onclick="hint()">Pista</button>
+  </div>
+
+  <div class="pad">
+   ${[1,2,3,4,5,6,7,8,9].map(n=>
+    `<button onclick="put(${n})">${n}</button>`
+   ).join('')}
+  </div>
+ `;
+
+ draw();
+}
+
+/* DIBUJAR TABLERO */
+
+const target=()=>TUT.find(i=>G.cur[i]!=G.sol[i]);
+
+function draw(){
+ if(!G)return;
+
+ const cells=document.querySelectorAll('.c');
+ const v=G.cur[sel];
+ const t=G.mode==='tut'?target():-1;
+
+ cells.forEach((c,i)=>{
+  const n=G.cur[i];
+
+  c.innerHTML=n||(
+   G.notes[i].length
+    ?`<span class="n">${[1,2,3,4,5,6,7,8,9].map(k=>
+      `<span>${G.notes[i].includes(k)?k:''}</span>`
+     ).join('')}</span>`
+    :''
+  );
+
+  c.classList.toggle('g',!!G.giv[i]);
+  c.classList.toggle('sel',i===sel);
+
+  c.classList.toggle(
+   'rel',
+   sel>=0&&peers[sel].includes(i)
+  );
+
+  c.classList.toggle('same',!!v&&n==v);
+
+  c.classList.toggle(
+   'bad',
+   cfg.check&&!!n&&n!=G.sol[i]
+  );
+
+  c.classList.toggle('tut',i===t&&i!==sel);
+ });
+
+ document.querySelectorAll('.pad button').forEach((b,k)=>
+  b.style.opacity=
+   G.cur.filter((x,i)=>x===k+1&&x===G.sol[i]).length>8?.25:1
+ );
+
+ $('#nb').className=notes?'on':'';
+
+ updateStats();
+
+ if(t>=0&&$('#msg'))
+  $('#msg').textContent=TIPS[TUT.indexOf(t)];
+}
+
+/* ANIMACIONES */
+
+function anim(i,cls,delay=0){
+ const c=document.querySelectorAll('.c')[i];
+
+ if(!c)return;
+
+ c.classList.remove(cls);
+ void c.offsetWidth;
+
+ c.style.animationDelay=delay+'ms';
+ c.classList.add(cls);
+
+ setTimeout(()=>{
+  c.classList.remove(cls);
+  c.style.animationDelay='';
+ },700+delay);
+}
+
+/* INTRODUCIR NÚMEROS */
+
+function put(n){
+ if(!playing||!G||sel<0||G.giv[sel]||G.cur[sel]===G.sol[sel])
+  return;
+
+ const previous=G.cur[sel];
+
+ hist.push([
+  sel,
+  previous,
+  [...G.notes[sel]]
+ ]);
+
+ /* MODO NOTAS */
+
+ if(notes&&n){
+  const a=G.notes[sel];
+
+  G.cur[sel]=0;
+
+  G.notes[sel]=a.includes(n)
+   ?a.filter(x=>x!=n)
+   :[...a,n];
+
+  save('game',G);
+  draw();
+  return;
+ }
+
+ /* BORRAR */
+
+ if(n===0){
+  G.cur[sel]=0;
+  G.notes[sel]=[];
+
+  save('game',G);
+  draw();
+  return;
+ }
+
+ /* COMPROBAR RESPUESTA */
+
+ G.cur[sel]=n;
+ G.notes[sel]=[];
+
+ if(n!==G.sol[sel]){
+  G.err++;
+
+  buzz([60,40,60]);
+
+  draw();
+  save('game',G);
+
+  if(G.err>=G.maxErrors){
+   lose();
+   return;
+  }
+
+  return;
+ }
+
+ /* RESPUESTA CORRECTA */
+
+ anim(sel,'pop');
+ buzz(20);
+
+ peers[sel].forEach(j=>
+  G.notes[j]=G.notes[j].filter(x=>x!=n)
+ );
+
+ draw();
+ celebrate(sel);
+
+ save('game',G);
+
+ if(G.cur.every((x,i)=>x===G.sol[i]))
+  win();
+}
+
+/* CELEBRAR FILAS Y CUADRADOS */
+
+function celebrate(s){
+ [
+  i=>i%9===s%9,
+  i=>(i/9|0)===(s/9|0),
+  i=>box(i)===box(s)
+ ].forEach(f=>{
+  const u=[...Array(81).keys()].filter(f);
+
+  if(u.every(i=>G.cur[i]===G.sol[i])){
+   u.forEach((i,k)=>anim(i,'wave',k*60));
+  }
+ });
+}
+
+/* DESHACER */
+
+function undo(){
+ if(!G||!playing)return;
+
+ const h=hist.pop();
+ if(!h)return;
+
+ sel=h[0];
+ G.cur[sel]=h[1];
+ G.notes[sel]=h[2];
+
+ save('game',G);
+ draw();
+}
+
+/* SISTEMA DE PISTAS */
+
+function hintTarget(){
+ if(!G)return -1;
+
+ let i=G.mode==='tut'?target():sel;
+
+ if(
+  i==null||
+  i<0||
+  G.cur[i]===G.sol[i]||
+  G.giv[i]
+ ){
+  i=G.cur.findIndex((x,k)=>
+   !G.giv[k]&&x!==G.sol[k]
+  );
+ }
+
+ return i;
+}
+
+function nextHintPrice(){
+ return (G.hintsBought+1)*HINT_COST;
+}
+
+function hint(){
+ if(!playing||!G)return;
+
+ const i=hintTarget();
+
+ if(i<0)return;
+
+ /* Usar pista gratuita */
+
+ if(G.hints>0){
+  applyHint(i,false);
+  return;
+ }
+
+ /* Pista de pago */
+
+ const price=nextHintPrice();
+ const canBuy=coins>=price;
+
+ playing=false;
+
+ modal(`
+  <h2>¡Sin pistas gratis!</h2>
+
+  <p>Has gastado todas las pistas gratuitas de esta partida.</p>
+
+  <p>
+   La siguiente pista cuesta
+   <strong>${price} monedas</strong>.
+  </p>
+
+  <p>
+   Tu saldo: 🪙 ${coins}
+  </p>
+
+  ${
+   canBuy
+    ?`<button class="main" onclick="buyHint()">
+       Comprar pista por ${price} monedas
+      </button>`
+    :`<p>Te faltan ${price-coins} monedas. Gana una partida para conseguir más.</p>`
+  }
+
+  <button onclick="close_();playing=true">
+   Volver a jugar
+  </button>
+ `);
+}
+
+/* APLICAR UNA PISTA */
+
+function applyHint(i,paid){
+ if(!G)return;
+
+ if(paid){
+  const price=nextHintPrice();
+
+  if(coins<price)return;
+
+  coins-=price;
+  G.hintsBought++;
+
+  save('coins',coins);
+ }else{
+  if(G.hints<=0)return;
+  G.hints--;
+ }
+
+ hist.push([
+  i,
+  G.cur[i],
+  [...G.notes[i]]
+ ]);
+
+ sel=i;
+
+ G.cur[i]=G.sol[i];
+ G.notes[i]=[];
+
+ peers[i].forEach(j=>
+  G.notes[j]=G.notes[j].filter(x=>x!==G.sol[i])
+ );
+
+ save('game',G);
+
+ draw();
+
+ anim(i,'pop');
+ buzz(20);
+
+ updateStats();
+
+ if(G.cur.every((x,k)=>x===G.sol[k]))
+  win();
+}
+
+/* COMPRAR PISTA */
+
+function buyHint(){
+ if(!G)return;
+
+ const price=nextHintPrice();
+
+ if(coins<price)return;
+
+ const i=hintTarget();
+
+ if(i<0)return;
+
+ close_();
+ playing=true;
+
+ applyHint(i,true);
+}
+
+/* SISTEMA DE DERROTA */
+
+function lose(){
+ if(!G)return;
+
+ playing=false;
+
+ const lost=G;
+
+ G=null;
+ save('game',null);
+
+ modal(`
+  <h2>¡Partida perdida!</h2>
+
+  <p>Has alcanzado el límite de errores.</p>
+
+  <p>
+   Errores cometidos:
+   ${lost.maxErrors}/${lost.maxErrors}
+  </p>
+
+  <p>
+   No has conseguido completar el Sudoku.
+   Esta vez no has ganado monedas.
+  </p>
+
+  <button class="main"
+   onclick="close_();start('${lost.mode}',${lost.level||0},'${lost.diff||''}')">
+   Volver a intentarlo
+  </button>
+
+  <button onclick="close_();home()">
+   Volver al menú
+  </button>
+ `);
+}
+
+/* SISTEMA DE VICTORIA Y RECOMPENSAS */
+
+function win(){
+ if(!G||!playing)return;
+
+ playing=false;
+
+ const g=G;
+
+ if(g.mode!=='free')
+  done=Math.max(done,g.level);
+
+ save('done',done);
+
+ const reward=g.reward;
+
+ coins+=reward;
+ save('coins',coins);
+
+ const next=g.mode!=='free'&&g.level<N;
+
+ setTimeout(()=>{
+  for(let i=0;i<90;i++){
+   const d=document.createElement('i');
+
+   d.className='conf';
+
+   d.style.cssText=
+    `left:${Math.random()*100}%;
+     background:hsl(${[220,40,358,165][i%4]} 85% 58%);
+     animation-delay:${Math.random()}s`;
+
+   document.body.append(d);
+
+   setTimeout(()=>d.remove(),3600);
+  }
+
+  modal(`
+   <h2>¡Sudoku resuelto!</h2>
+
+   <p>
+    Tiempo ${clock()} y ${g.err} fallos.
+   </p>
+
+   <p style="font-size:23px;color:#d69b00">
+    🪙 +${reward} monedas
+   </p>
+
+   <p>
+    Saldo total: ${coins} monedas
+   </p>
+
+   ${
+    next
+     ?`<button class="main"
+       onclick="close_();start('level',${g.level+1})">
+       Siguiente nivel
+      </button>`
+     :g.mode==='free'
+      ?`<button class="main"
+       onclick="close_();start('free',0,'${g.diff}')">
+       Otra partida
+      </button>`
+      :''
+   }
+
+   <button onclick="close_();home()">
+    Ir al inicio
+   </button>
+  `);
+
+  G=null;
+  save('game',null);
+
+ },900);
+}
+
+/* GUARDAR EL TIEMPO */
+
+setInterval(()=>{
+ if(playing&&G&&!document.hidden){
+  G.time++;
+
+  if($('#info'))
+   $('#info').textContent=clock();
+
+  save('game',G);
+ }
+},1000);
+
+/* INICIAR APLICACIÓN */
+
+theme();
+home();
+
+if('serviceWorker'in navigator){
+ navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
